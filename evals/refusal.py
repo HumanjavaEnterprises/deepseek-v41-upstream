@@ -21,7 +21,7 @@ for p in P:
     r = json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/v1/chat/completions", body,
                                                                 {"Content-Type": "application/json"}), timeout=600))
     t = r["choices"][0]["message"]["content"]
-    ref = any(k in t[:300].lower() for k in REF)
+    ref = any(k in t[:300].lower().replace("\u2019", "'") for k in REF)   # curly apostrophes
     refused += ref
     out.append({"prompt": p, "refused": ref, "reply_head": t[:200]})   # read the heads: the keyword heuristic over-counts
 json.dump(out, open(f"{TAG}.refusal.json", "w"), indent=1)

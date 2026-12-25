@@ -1,0 +1,1 @@
+decode: 38871 tokens in 480 s = 81.0 tok/s (token-weighted)

@@ -1,0 +1,5 @@
+place:cache:share:draft ram:80000:-:0  code 82.40 tok/s (3072 tokens)  prose 81.70 tok/s (3072 tokens)  VRAM 89262 MiB
+place:cache:share:draft ram:80000:0.5:0  code 77.30 tok/s (3072 tokens)  prose 75.28 tok/s (3072 tokens)  VRAM 89268 MiB
+place:cache:share:draft ram:80000:0.7:0  code 76.14 tok/s (3072 tokens)  prose 74.87 tok/s (3067 tokens)  VRAM 89268 MiB
+place:cache:share:draft ram:72000:-:2  code 126.59 tok/s (3072 tokens, 88% of drafts accepted)  prose 97.32 tok/s (3042 tokens, 51% of drafts accepted)  VRAM 91800 MiB
+place:cache:share:draft ram:72000:0.5:2  code 124.55 tok/s (3072 tokens, 89% of drafts accepted)  prose 87.80 tok/s (3072 tokens, 48% of drafts accepted)  VRAM 91800 MiB

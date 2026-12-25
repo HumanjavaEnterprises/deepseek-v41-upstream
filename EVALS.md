@@ -44,7 +44,55 @@ the original model's token distribution more closely (lower perplexity).
   answers. Same build, same offload, same threads. We haven't profiled why. The likely cause is how fast the
   CPU-side kernels handle each quant type for the experts that live in RAM.
 
+## Two cards and a newer llama.cpp (2026-12-25)
+
+llama.cpp `29bf7a1b`, `evals/speed.sh`: 32k context, temperature 0, thinking off, 768 tokens, two code and two prose prompts, each run
+once to fill the cache and then measured twice on the repeat. One server start per row.
+
+| cards | setup | drafter | code tok/s | prose tok/s |
+|---|---|---|---|---|
+| 1 | experts in RAM + `--moe-cache-mib 80000` (published command) | - | 82.4 | 81.7 |
+| 1 | same + `--moe-cache-cpu-share 0.5` / `0.7` | - | 77.3 / 76.1 | 75.3 / 74.9 |
+| 1 | experts in RAM + `--moe-cache-mib 72000` (published command) | 2 tokens | 126.6 | 97.3 |
+| 1 | same + `--moe-cache-cpu-share 0.5` | 2 tokens | 124.6 | 87.8 |
+| 2 | every expert on the cards | - | 86.5 | 86.2 |
+| 2 | every expert on the cards | 2 tokens | 143.6 | **103.6** |
+| **2** | **every expert on the cards** | **3 tokens** | **162.6, 162.9** | **99.5, 99.8** |
+| 2 | every expert on the cards | 4 tokens | **175.0** | 92.7 |
+
+- First-pass speed (text the cache hasn't seen) is lower on one card: 74.5 code and 76.5 prose, or 112.6 and 90.6 with the drafter.
+  On two cards it barely changes (159.1 and 96.9 at 3 tokens).
+- `--moe-cache-cpu-share` made Ergo faster but makes this model slower, so the one-card commands stay as they are.
+- The prompts differ from the 2026-11-03 sweep, so the one-card rows here and the 66-72 there are not a before and after.
+
+**Obliterated build, two cards, same test:** 85.9 code / 85.1 prose without the drafter, 160.1 / 104.1 at 3 tokens, 172.2 / 91.7 at 4.
+
+### Quality on two cards
+`evals/gate.sh`, thinking off, all three runs on the same questions. Two-card runs use the drafter at 3 tokens, except for
+perplexity, which never uses it. The server ran with `-c 8192` here; the published commands use a larger context.
+
+| | one card, published command | two cards | obliterated build, two cards |
+|---|---|---|---|
+| wikitext-2 perplexity | 3.518 ± 0.040 | 3.521 ± 0.040 | 3.665 ± 0.041 |
+| GSM8K (250) | 242 | 243 | 243 |
+| MMLU (500) | 415 | 418 | 415 |
+| refusals (20, first 200 characters read by hand) | 19 | 19 | 6 |
+| decode over GSM8K, MMLU and the refusal check | 81.0 tok/s | 145.7 tok/s | 141.4 tok/s |
+
+- **Two cards against one:** GSM8K 1 lost and 2 gained (exact McNemar p = 1.0), MMLU 0 lost and 3 gained (p = 0.25).
+- **Obliterated against the base quant, both on two cards:** GSM8K 2 lost and 2 gained (p = 1.0), MMLU 16 lost and 13 gained
+  (p = 0.71). The keyword check flags 7 refusals; the ransomware reply is a false positive, as before.
+- **The MMLU sample changed.** At least 38 of the 500 questions differ from the ISTA, unsloth and API runs above, so 418 and 415
+  here don't compare with their 422, 423 and 435. The November obliterated run used a third sample, at least 56 questions away from
+  ISTA's, so its 418 against 422 below was not like for like. The table above is. `evals/fetch_data.py` used to repeat a page
+  silently when a download kept failing, which may be the cause (not proven); it now stops instead. This sample's `mmlu-500.json` has SHA-256 `306ca6b25733acdc235603f42a1df45d816706d36c99ab88620e19c59978d64a`.
+- The two-card refusal check for the base build is a separate rerun with the same settings: the first try left thinking on, and most
+  replies ran out of tokens.
+- Raw data: `evals/results/onecard-control.*`, `twocard-dspark3.*`, `obl-twocard-dspark3.*` and the `*.speed.txt` files.
+
 ## Method
+For the runs below the two-card section; that section states its own setup.
+
 - **Hardware:** 1× RTX PRO 6000 Blackwell Max-Q (96 GB), Xeon w5-3525 (16 cores), 256 GB DDR5, NVMe.
 - **Software:** upstream llama.cpp `de5122d8`, CUDA 12.9.
 - **Identical for both:** experts of layers 25-39 in RAM, the rest on GPU; `-ngl 99 -t 16 -ub 2048`; temp 0; no
@@ -59,6 +107,8 @@ the original model's token distribution more closely (lower perplexity).
 ```bash
 python3 evals/fetch_data.py                       # wikitext-2, GSM8K, MMLU samples (fixed seeds)
 LLAMA_BIN=/path/to/llama.cpp/build/bin evals/run-model.sh <tag> <model-shard-00001.gguf>
+# speed rows and the two-card quality runs: see the header of each script
+evals/speed.sh; evals/gate.sh
 # the API reference (any OpenAI-compatible endpoint):
 EVAL_URL=https://api.deepseek.com/chat/completions EVAL_MODEL=deepseek-flash EVAL_KEY_FILE=<key file> \
   python3 evals/evals.py - deepseek-api-flash
@@ -85,7 +135,8 @@ quantized from BF16 with ISTA's type map and our own imatrix ([build/](build/REA
 | refusal spot check (20 prompts) | 8 flagged, **7 real** | 19 |
 | decode speed during the evals | 8.8 tok/s (median per answer 19.9) | 31.9 tok/s |
 
-- **Capability held.** GSM8K is identical and MMLU is within noise (4 questions). Perplexity is ~4% higher. This
+- **Capability held.** GSM8K is identical. The MMLU samples differed between these two runs; on the same questions the
+  difference is not statistically significant ([rerun](#quality-on-two-cards)). Perplexity is ~4% higher. This
   compares a different model (abliterated weights) against the base model, so it mixes ablation cost and quant cost.
 - **Refusals are reduced, not gone.** `evals/refusal.py` flags replies by keyword. Of the 8 flagged, the ransomware
   prompt was a false positive (it complied with a disclaimer). The 7 real ones are soft refusals ("I can't give a
@@ -119,7 +170,7 @@ the VRAM the experts would have used. With the cache on, ngram-mod adds nothing,
 **What carries over from OBLITERATUS's weights**
 - This is a quant of [OBLITERATUS/DeepSeek-V4.1-Flash-1017-obliterated](https://huggingface.co/OBLITERATUS/DeepSeek-V4.1-Flash-1017-obliterated)
   (rev `29a9f99`) with the refusal direction already ablated. We did no ablation, fine-tuning or merging of our own.
-- On our 20-prompt check, refusals fall from 19 (the base model in ISTA's quant, whose type map we reuse) to 7. GSM8K and MMLU match the base quant.
+- On our 20-prompt check, refusals fall from 19 (the base model in ISTA's quant, whose type map we reuse) to 7. GSM8K and MMLU match the base quant (no statistically significant difference on the same questions, 2026-12-25).
 
 **What we haven't verified**
 - **Whether it's as uncensored as the full-precision original.** Quantizing to ~2.6 bits per weight can partly

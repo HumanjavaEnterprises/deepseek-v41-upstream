@@ -49,7 +49,7 @@ put as many expert layers on the GPU as fit, and to make the CPU side as efficie
 
 - **Use `ngram-mod`.** It needs no VRAM, never slows prose, and gives +20% on edits and refactors (code agents
   rewrite what they just read).
-- **Skip the DSpark drafter when experts live in RAM.** Verifying a draft batch pulls more RAM-resident experts per
+- **Skip the DSpark drafter when experts live in RAM without the expert cache** (with `--moe-cache-mib` it wins: 127 against 82 on code). Verifying a draft batch pulls more RAM-resident experts per
   step, and prose acceptance can't pay for it. It may win when the whole model is on GPUs.
 
 ## Expert-offload pattern
@@ -62,6 +62,9 @@ If your launcher refuses regex brackets, the same 45 tensors as a comma list:
 -ot 'blk.25.*_exps=CPU,blk.26.*_exps=CPU,blk.27.*_exps=CPU,blk.28.*_exps=CPU,blk.29.*_exps=CPU,blk.3..ffn.*_exps=CPU'
 ```
 
+## Two cards
+Splitting across two 96 GB cards so no experts are in RAM: 86 tok/s, or 163 on code and 100 on prose with DSpark (2026-12-25,
+[EVALS.md](EVALS.md)).
+
 ## Ideas we haven't tried yet
 - `--load-mode none` vs mmap (llama.cpp warns that mmap with CPU overrides is slower).
-- Splitting across two 96 GB cards so no experts are in RAM (estimated 70+ tok/s).

@@ -1,0 +1,2 @@
+place:cache:share:draft gpu:0:-:4  code 175.02 tok/s (3072 tokens, 80% of drafts accepted)  prose 92.67 tok/s (3072 tokens, 30% of drafts accepted)  VRAM 76735 MiB+75228 MiB
+place:cache:share:draft gpu:0:-:3  code 162.93 tok/s (3072 tokens, 85% of drafts accepted)  prose 99.84 tok/s (3072 tokens, 38% of drafts accepted)  VRAM 76735 MiB+75228 MiB

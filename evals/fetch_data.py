@@ -7,11 +7,13 @@ def rows(ds, cfg, split):
     out, off = [], 0
     while True:
         u = f"https://datasets-server.huggingface.co/rows?dataset={ds}&config={cfg}&split={split}&offset={off}&length=100"
-        for _ in range(5):
+        for k in range(8):
             try:
                 d = json.load(urllib.request.urlopen(u, timeout=60)); break
             except Exception:
-                time.sleep(3)
+                if k == 7:
+                    raise SystemExit(f"datasets-server kept failing at {ds} offset {off}; rerun later")
+                time.sleep(5 * 2 ** k)
         r = [x["row"] for x in d["rows"]]; out += r; off += 100
         if len(r) < 100:
             return out

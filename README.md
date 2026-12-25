@@ -67,6 +67,20 @@ same (68-74). Drafting 3 tokens was slower than 2. ngram-mod gave nothing with t
 abliterated build; same architecture and drafter here. Speculative output at temperature 0 isn't bit-identical to
 plain decoding ([#31472](https://github.com/ggml-org/llama.cpp/issues/31472)), so run evals with it off.
 
+**Two 96 GB cards (code ≈163 tok/s, prose ≈100, with the DSpark drafter).** Every routed expert fits on the two cards, so
+there is no `-ot`, no expert cache, and almost no system RAM in use:
+```bash
+llama-server -m DeepSeek-V4.1-Flash-1017-GSQ-RCO-upstream-IQ2_XXS-00001-of-00004.gguf \
+  -c 32768 -np 1 -ngl 99 -ts 1,1 -t 16 -ub 2048 -fa on -lm none --cache-ram 0 \
+  --spec-type draft-dspark -md dspark/dspark-DeepSeek-V4.1-Flash-1017-Q8_0.gguf -ngld 99 --spec-draft-n-max 3 \
+  --chat-template-kwargs '{"enable_thinking":false}'
+```
+Measured 2026-12-25 on llama.cpp `29bf7a1b`, ≈75 + ≈73 GiB of VRAM in use. For mostly code, `--spec-draft-n-max 4` reaches 175 but
+slows prose to 93. Without the drafter, two cards run at ≈86, about 5% faster than one. On the same build and prompts the
+one-card commands above run at 82, and at 127 (code) and 97 (prose) with the drafter. Quality
+with the drafter on, on the same questions as the one-card command: GSM8K 243/250 against 242, MMLU 418/500 against 415 (neither difference is
+statistically significant), the same 19/20 refusals. See [EVALS.md](EVALS.md).
+
 **No cache / older llama.cpp:** keep all routed experts in RAM (~125 GB of RAM, ~18 tok/s):
 ```bash
 llama-server -m DeepSeek-V4.1-Flash-1017-GSQ-RCO-upstream-IQ2_XXS-00001-of-00004.gguf \
@@ -104,7 +118,7 @@ Same task accuracy, ~31% faster decode. unsloth's quant has lower perplexity. Ag
 
 ## Benchmarks
 
-Hardware: 1× RTX PRO 6000 Blackwell Max-Q (96 GB), Xeon w5-3525 (16 cores), 256 GB DDR5, NVMe. Upstream llama.cpp
+Hardware: 1× (two for the last row) RTX PRO 6000 Blackwell Max-Q (96 GB), Xeon w5-3525 (16 cores), 256 GB DDR5, NVMe. Upstream llama.cpp
 `de5122d8`, CUDA 12.9, sm_120.
 
 | config | prefill tok/s | decode tok/s |
@@ -114,6 +128,7 @@ Hardware: 1× RTX PRO 6000 Blackwell Max-Q (96 GB), Xeon w5-3525 (16 cores), 256
 | experts of layers 0-27 on card, `-ub 2048` (short ctx only; 96.1 GB peak at 64k) | **448** | 39-40 |
 | layers 0-24 on card + `ngram-mod`, 64k ctx (85.9 GB peak, `de5122d8`) | ~250 | 37.8 code edits / 32 prose |
 | **all experts in RAM + `--moe-cache-mib 80000 -lm none` (`ca8daad1`, 2026-11-03)** | **~590** | **66-72** |
+| **two 96 GB cards, all experts on the cards + DSpark at 3 tokens (`29bf7a1b`, 2026-12-25)** | not measured | **163 code / 100 prose** |
 
 Sanity check: 4/4 correct on a small fact, arithmetic, code and science set. This is a smoke test, not a quality
 benchmark. For quality, see [EVALS.md](EVALS.md).
